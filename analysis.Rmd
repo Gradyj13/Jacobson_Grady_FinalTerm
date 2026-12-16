@@ -11,6 +11,118 @@ output:
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
+#1: Data Import, Dimensions, and Summaries
+```{r}
+#Read in data
+data<-read.csv("data/data.csv", row.names = 1)
+labels <- read.csv("data/labels.csv", row.names = 1)
+
+```
+```{r}
+# Check sample IDs
+setequal(rownames(data), rownames(labels))
+
+# Reorder labels to match the expression data
+labels <- labels[rownames(data), , drop = FALSE]
+
+# Confirm that sample order is identical
+identical(rownames(data), rownames(labels))
+```
+```{r}
+#Running dimensions and structure commands will give information on the number of samples, as well as the number of genes measured in each sample. This will also tell us what kind of data type our dataset is (numeric, character, etc.). Using the sum(is.na) command will sum the number of missing data points or labels. The data was aligned above, and these commands provide characteristics of the data. 
+dim(data)
+str(data)
+dim(labels)
+str(labels)
+sum(is.na(data))
+sum(is.na(labels))
+```
+
+```{r}
+#This code will save a table of sample counts by cancer type.
+cancer_sample_counts <- data.frame(Class = names(table(labels)), Count = as.numeric(table(labels)))
+write.csv(cancer_sample_counts, "results/cancer_sample_counts.csv", row.names = FALSE)
+```
+
+
+#Part 2: Visualizations with ggplot2 and PCA
+```{r}
+#2.1: Scatter Plot of Two Variable Features
+gene_variance<-apply(data, 2, var)
+top_two<-names(sort(gene_variance, decreasing = TRUE))[1:2]
+
+top_two_plot<-data.frame(High_Var_1 = data[[top_two[1]]],High_Var_2 = data[[top_two[2]]], Class = labels$Class)
+
+
+top_two_variable_genes<-ggplot(top_two_plot, aes (x = High_Var_1, y = High_Var_2, color = Class))+
+  geom_point()+
+  labs(x = "Gene_1976",
+       y = "Gene_1975",
+       Title = "Highest Variance Genes",
+       Color = "Cancer Type")+
+  theme_minimal()
+
+ggsave("figures/top_two_variable_genes.pdf",
+       plot = top_two_variable_genes)
+
+#The figure shows a high concentration of PRAD samples with high upregulation of these genes. Other than this cancer type, there was no clear correlation between the other cancer types. 
+```
+
+
+```{r}
+#2.2: Two-Dimensional PCA plot
+gene_variance_top50<-head(sort(gene_variance, decreasing = TRUE), 50)
+top50_genenames<- names(gene_variance_top50)
+top50_expressionvalues <- data [,top50_genenames]
+PCA_Cancer <- prcomp(
+  top50_expressionvalues,
+  center = TRUE,
+  scale. = TRUE
+)
+
+PCA_Cancer_dataframe <- as.data.frame(PCA_Cancer$x)
+PCA_Cancer_dataframe$cancerclass <- labels$Class
+
+var_exp <- 100 * PCA_Cancer$sdev^2 / sum(PCA_Cancer$sdev^2)
+
+PCA_Cancer_dataframe_plot<-ggplot(PCA_Cancer_dataframe, aes (x = PC1, y = PC2, color = cancerclass))+
+  geom_point()+
+  labs( x = sprintf("PC1 (%.1f%%)", var_exp[1]),
+    y = sprintf("PC2 (%.1f%%)", var_exp[2]),
+    color = "Cancer Type",
+    Title = "Highest Principal Components")+
+  theme_minimal()
+
+ggsave("figures/pca_cancer_types.pdf",
+       plot = PCA_Cancer_dataframe_plot)
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 ## R Markdown
 
 This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
