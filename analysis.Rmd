@@ -8,7 +8,7 @@ output:
 ---
 ```
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(echo = TRUE, eval = TRUE, cache = TRUE)
 ```
 
 #1: Data Import, Dimensions, and Summaries
@@ -42,6 +42,7 @@ sum(is.na(labels))
 #This code will save a table of sample counts by cancer type.
 cancer_sample_counts <- data.frame(Class = names(table(labels)), Count = as.numeric(table(labels)))
 write.csv(cancer_sample_counts, "results/cancer_sample_counts.csv", row.names = FALSE)
+
 ```
 
 
@@ -95,13 +96,85 @@ PCA_Cancer_dataframe_plot<-ggplot(PCA_Cancer_dataframe, aes (x = PC1, y = PC2, c
 
 ggsave("figures/pca_cancer_types.pdf",
        plot = PCA_Cancer_dataframe_plot)
+#A PCA measures the highest variance characteristics among the top 50 samples showing the highest expression level variance. This figure specifically has the highest variable component on the x axis and the second highest variance on the y axis. 
 ```
 
+```{r}
+#2.3: Distribution of One Feature
+top50_expressionvalues$CancerClass <- labels$Class
+variable_gene_by_cancer_plot<- ggplot(top50_expressionvalues, aes(x = gene_9176, y = CancerClass, fill = CancerClass))+ 
+  geom_boxplot()+
+  theme_minimal()+
+  labs( x = "Gene_9176",
+        y = "Expression Level",
+        title = "Expression level by Cancer Type",
+        Color = "Cancer Class"
+  )
 
+ggsave("figures/variable_gene_by_cancer.pdf",
+       plot = variable_gene_by_cancer_plot)
 
+#For the highest variance gene, there was a higher expression level for the samples labeled for PRAD. The LUAD and KIRC cancer type samples showed no changes in expression. The COAD and BRCA samples showed a greater variation compared to other cancer types.
+```
+#3: Functions, Conditionals, Loops, Filtering, and Grouping
+```{r}
+#3.1: Write and test a function.
 
+expression_category<- function(x) {
+  if (!is.numeric(x)){
+    return ("NA_Character")}
+  else if (length(x) !=1) {
+    return ("NA_Character")}
+  else if (!is.finite(x)) {
+    return ("NA_Character")}
+  else if (x<0) {
+    return ("NA_Character")}
+  else if (x<5 && x >= 0) {
+    return ("low")}
+  else if (x >= 5 && x < 10) {
+    return ("medium")}
+  else if (x >=10) {
+    return ("high")}
+  }
+#This function will take a value for x and return a message depending on what parameters match with the characteristics of the x value. 
+```
 
+```{r}
+#3.1 Continued: Checking the function to make sure all of the stops work and values are accurately placed in the right sections.
+expression_category(0)
+expression_category(4.99)
+expression_category(5)
+expression_category(9.99)
+expression_category(10)
+expression_category(20)
+expression_category("NA_real")
 
+expression_category(-1)
+expression_category(Inf)
+expression_category("five")
+expression_category(c(1,2))
+
+```
+
+```{r}
+#3.2: Apply the Function and Filter Samples
+for (i in 1:length(top50_expressionvalues$gene_9176)){
+  top50_expressionvalues$expression_category[i]<-expression_category(top50_expressionvalues$gene_9176[i])}
+#This for loop will cycle through each sample expression value for the highest feature gene. Using our custom function from above, this will assign each value an informative message based on the expression level.
+```
+
+```{r}
+#3.2: Filter Through the Samples and save the important information.
+high_expression_subset <- subset(top50_expressionvalues, expression_category == "high")
+high_expression_samples<- high_expression_subset[,c("gene_9176", "CancerClass", "expression_category")]
+write.csv(high_expression_samples, "results/high_expression_samples.csv", row.names = TRUE)
+```
+
+```{r}
+#3.3: Group and Summarize
+group_by_expression<-top50_expressionvalues%>% group_by(expression_category)
+
+```
 
 
 
