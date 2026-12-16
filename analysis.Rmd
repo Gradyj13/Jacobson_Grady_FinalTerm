@@ -49,6 +49,8 @@ write.csv(cancer_sample_counts, "results/cancer_sample_counts.csv", row.names = 
 #Part 2: Visualizations with ggplot2 and PCA
 ```{r}
 #2.1: Scatter Plot of Two Variable Features
+library("ggplot2")
+
 gene_variance<-apply(data, 2, var)
 top_two<-names(sort(gene_variance, decreasing = TRUE))[1:2]
 
@@ -119,6 +121,7 @@ ggsave("figures/variable_gene_by_cancer.pdf",
 #3: Functions, Conditionals, Loops, Filtering, and Grouping
 ```{r}
 #3.1: Write and test a function.
+library("dplyr")
 
 expression_category<- function(x) {
   if (!is.numeric(x)){
@@ -168,17 +171,225 @@ for (i in 1:length(top50_expressionvalues$gene_9176)){
 high_expression_subset <- subset(top50_expressionvalues, expression_category == "high")
 high_expression_samples<- high_expression_subset[,c("gene_9176", "CancerClass", "expression_category")]
 write.csv(high_expression_samples, "results/high_expression_samples.csv", row.names = TRUE)
+#We first subset the data to extract only the samples that show an expression level of high for the highest variance gene. From there, we can extract the samples, gene expression levels, cancer class, and expression category(high) for each sample. This gives us a good view of what types of cancer have the highest gene expression levels for the highest variance gene. 
 ```
 
 ```{r}
 #3.3: Group and Summarize
-group_by_expression<-top50_expressionvalues%>% group_by(expression_category)
-
+expression_category_counts<-table(
+  top50_expressionvalues$CancerClass,
+  top50_expressionvalues$expression_category)
+write.csv(expression_category_counts, "results/expression_category_counts.csv", row.names = TRUE)
+#We made this table by choosing two variable to include, the CancerClass and Expression Category. It will filter for hits that meet both criteria and print outputs in the table. The cutoffs indicating each level of expression were chosen based on coding preferences, not established medical cutoffs. These cutoffs were chosen to make comparisons among gene expression levels and relate them to cancer class. 
 ```
 
+#4: k-NN Classification with Raw vs. Filtered Data 
+```{r}
+#4.1: Shared train/test split using caret.
+library("caret")
+set.seed(42)
+
+train_cancer <- createDataPartition(
+  labels$Class,
+  p = 0.7,
+  list = FALSE
+)
+
+#Split the data
+train_data <- data[train_cancer,]
+test_data <- data[-train_cancer,]
+
+# Split cancer class labels
+train_labels <- labels$Class[train_cancer]
+test_labels  <- labels$Class[-train_cancer]
+
+#Counts by Cancer Type
+cancer_counts_trains<-table(train_labels)
+print(cancer_counts_trains)
+cancer_counts_test<-table(test_labels)
+print(cancer_counts_test)
+```
+
+```{r}
+#4.2: k-NN with Raw and Filtered Features (Raw and Filtered)
+# Calculate training feature statistics
+train_means <- colMeans(train_data)
+train_sds <- apply(train_data, 2, sd)
+
+# Identify features with nonzero standard deviation
+raw_features <- names(train_sds[train_sds > 0])
+
+# Standardize training data
+train_raw <- scale(
+  train_data[, raw_features],
+  center = train_means[raw_features],
+  scale = train_sds[raw_features]
+)
+
+# Standardize test data using training statistics
+test_raw <- scale(
+  test_data[, raw_features],
+  center = train_means[raw_features],
+  scale = train_sds[raw_features]
+)
+
+# Perform k-NN classification
+set.seed(42)
+pred_raw <- class::knn(
+  train = train_raw,
+  test = test_raw,
+  cl = train_labels,
+  k = 5
+)
+
+# Calculate accuracy
+accuracy_raw <- mean(pred_raw == test_labels)
+
+accuracy_raw
+```
+```{r}
+#4.2 Continued. Looking at Metric of the Data
+metrics_raw <- data.frame(
+  Model = c("Raw"),
+  n_train = nrow(train_data),
+  n_test = nrow(test_data),
+  n_features = c(length(raw_features)),
+  k = 5,
+  accuracy = c(accuracy_raw)
+)
+
+#Making Confusion Tables
+confusion_raw<-table(
+  Actual = test_labels,
+  Predicted = pred_raw
+)
+print(confusion_raw)
+```
+
+```{r}
+#4.2: Filtered Data Analysis
+set.seed(42)
+
+# Calculate training feature statistics
+train_means <- colMeans(train_data)
+train_sds <- apply(train_data, 2, sd)
+
+# Identify features with nonzero standard deviation
+raw_features <- names(train_sds[train_sds > 0])
+
+# Standardize training data
+train_filtered <- scale(
+  train_data[, top50_genenames],
+  center = train_means[top50_genenames],
+  scale = train_sds[top50_genenames]
+)
+
+# Standardize test data using training statistics
+test_filtered <- scale(
+  test_data[, top50_genenames],
+  center = train_means[top50_genenames],
+  scale = train_sds[top50_genenames]
+)
+
+# Perform k-NN classification
+set.seed(42)
+pred_filtered <- class::knn(
+  train = train_filtered,
+  test = test_filtered,
+  cl = train_labels,
+  k = 5
+)
+
+# Calculate accuracy
+accuracy_filtered <- mean(pred_filtered == test_labels)
+
+accuracy_filtered
 
 
+```
+```{r}
+#4.2 Continued. Looking at Metric of the Data for Filtered
+metrics_filtered <- data.frame(
+  Model = c("Filtered"),
+  n_train = nrow(train_data),
+  n_test = nrow(test_data),
+  n_features = c(length(top50_genenames)),
+  k = 5,
+  accuracy = c(accuracy_filtered)
+)
 
+#Making Confusion Tables
+confusion_filtered<-table(
+  Actual = test_labels,
+  Predicted = pred_filtered
+)
+print(confusion_filtered)
+```
+```{r}
+#4.2: Save the accuracy results for both models
+knn_raw_vs_filtered_metrics<-c(metrics_raw, metrics_filtered)
+write.csv(knn_raw_vs_filtered_metrics, "results/knn_raw_vs_filtered_metrics.csv", row.names = TRUE)
+
+#Save the confusion table results for each model
+knn_raw_vs_filtered_confusion<-rbind(Raw = confusion_raw,
+                                     Filtered = confusion_filtered)
+write.csv(knn_raw_vs_filtered_confusion, "results/knn_raw_vs_filtered_confusion.csv", row.names = TRUE)
+
+#The raw and filtered must use the same splits so that there is generally similar representation among cancer types. If the ratio for training and testing is different, there may be over/under representation of certain cancer types. One limitation is that the single train/test evaluation may not accurately describe the data. Using many different splits, we can compare how the ratio of training to testing affects the accuracy of the model. 
+```
+
+```{r}
+#4.3: Visualize and Interpret the kNN Clusters
+# Extract existing PCA coordinates for test samples
+plot_cancer <- PCA_Cancer_dataframe[rownames(test_data), c("PC1", "PC2")]
+
+# Add actual and predicted cancer classes
+plot_cancer$Actual <- test_labels
+plot_cancer$Raw <- pred_raw
+plot_cancer$Filtered<- pred_filtered
+
+# Combine into a single plotting dataframe
+combined_df <- rbind(
+  data.frame(
+    plot_cancer[, c("PC1", "PC2")],
+    CancerClass = plot_cancer$Actual,
+    Model = "Known Cancer Type"
+  ),
+  data.frame(
+    plot_cancer[, c("PC1", "PC2")],
+    CancerClass = plot_cancer$Raw,
+    Model = "Raw Features"
+  ),
+  data.frame(
+    plot_cancer[,c("PC1","PC2")],
+    CancerClass = plot_cancer$Filtered,
+    Model = "Filtered Features"
+  )
+)
+
+# Set panel order
+combined_df$Model <- factor(
+  combined_df$Model,
+  levels = c("Known Cancer Type", "Raw Features", "Filtered Features")
+)
+
+# Plot classifications in shared PCA space
+cancer_plot_combined<- ggplot(combined_df, aes(PC1, PC2, color = CancerClass)) +
+  geom_point(size = 2, alpha = 0.8) +
+  facet_wrap(~Model, nrow = 1) +
+  labs(
+    title = "K-NN Classification: Raw vs Actual vs Filtered Features",
+    color = "Cancer Type"
+  ) +
+  theme_classic() +
+  theme(legend.position = "bottom")
+
+ggsave("figures/cancer_plot_combined.pdf",
+       plot = cancer_plot_combined)
+
+# Display plot
+print(cancer_plot_combined)
+```
 
 
 
