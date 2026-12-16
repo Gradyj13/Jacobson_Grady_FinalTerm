@@ -13,9 +13,29 @@ knitr::opts_chunk$set(echo = TRUE, eval = TRUE, cache = TRUE)
 
 #1: Data Import, Dimensions, and Summaries
 ```{r}
+#Create a proper workspace by creating the directories we will use later on. 
+dir.create(
+  "data",
+  showWarnings = FALSE,
+  recursive = TRUE
+)
+
+dir.create(
+  "results",
+  showWarnings = FALSE,
+  recursive = TRUE
+)
+
+dir.create(
+  "figures",
+  showWarnings = FALSE,
+  recursive = TRUE
+)
+
 #Read in data
 data<-read.csv("data/data.csv", row.names = 1)
 labels <- read.csv("data/labels.csv", row.names = 1)
+
 
 ```
 ```{r}
@@ -51,6 +71,7 @@ write.csv(cancer_sample_counts, "results/cancer_sample_counts.csv", row.names = 
 #2.1: Scatter Plot of Two Variable Features
 library("ggplot2")
 
+#We calculate gene variance and then sort for the top two hits to plot. These genes are shown in the labels of the ggplot, and the overall ggplot is saved in the figures folder. 
 gene_variance<-apply(data, 2, var)
 top_two<-names(sort(gene_variance, decreasing = TRUE))[1:2]
 
@@ -118,6 +139,7 @@ ggsave("figures/variable_gene_by_cancer.pdf",
 
 #For the highest variance gene, there was a higher expression level for the samples labeled for PRAD. The LUAD and KIRC cancer type samples showed no changes in expression. The COAD and BRCA samples showed a greater variation compared to other cancer types.
 ```
+
 #3: Functions, Conditionals, Loops, Filtering, and Grouping
 ```{r}
 #3.1: Write and test a function.
@@ -208,6 +230,8 @@ cancer_counts_trains<-table(train_labels)
 print(cancer_counts_trains)
 cancer_counts_test<-table(test_labels)
 print(cancer_counts_test)
+
+#Here we align the data in preparation to train our model. We are training with 70% of the data and testing on the remaining 30%. 
 ```
 
 ```{r}
@@ -246,6 +270,8 @@ pred_raw <- class::knn(
 accuracy_raw <- mean(pred_raw == test_labels)
 
 accuracy_raw
+
+#The goal of this code is to create our training and test models for our raw data. The overall goal is to create a model that will receive input about gene expression levels and potentially diagnose cancer for the sample and even cancer type. 
 ```
 ```{r}
 #4.2 Continued. Looking at Metric of the Data
@@ -264,6 +290,8 @@ confusion_raw<-table(
   Predicted = pred_raw
 )
 print(confusion_raw)
+
+#This code will give us some comparative data to see how the model is functioning. The metrics are measured, and this determines our accuracy. We separately calculate the confusion, which is how the predicted and actual values agree with each other. If the model is truly accurate, we will see an accuracy of 1 to confirm that 100% of the time the prediction from the model matches the actual value.
 ```
 
 ```{r}
@@ -305,6 +333,7 @@ accuracy_filtered <- mean(pred_filtered == test_labels)
 
 accuracy_filtered
 
+#The goal of this code is to create our training and test models for our filtered data. The overall goal is to create a model that will receive input about gene expression levels and potentially diagnose cancer for the sample and even cancer type. 
 
 ```
 ```{r}
@@ -324,6 +353,8 @@ confusion_filtered<-table(
   Predicted = pred_filtered
 )
 print(confusion_filtered)
+
+#This code will give us some comparative data to see how the model is functioning. The metrics are measured, and this determines our accuracy. We separately calculate the confusion, which is how the predicted and actual values agree with each other. If the model is truly accurate, we will see an accuracy of 1 to confirm that 100% of the time the prediction from the model matches the actual value. This is now for the filtered dataset, which has the highest variance genes. This should give us a more accurate view than the raw data.
 ```
 ```{r}
 #4.2: Save the accuracy results for both models
@@ -389,6 +420,12 @@ ggsave("figures/cancer_plot_combined.pdf",
 
 # Display plot
 print(cancer_plot_combined)
+
+#We are extracting the values from the original PCA that was ran and we are looking at the features from each of the models. We have our known cancer type on the left, raw in the middle, and filtered on the right. You can clearly see one different blue dot, which accounts for the one confusion sample we saw for the raw features. 
+```
+```{r}
+#5.2: Documentation and Versions
+capture.output(sessionInfo(), file = "results/sessionInfo.txt")
 ```
 
 

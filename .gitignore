@@ -6,3 +6,5 @@
 .quarto
 /data/data.csv
 Tutorial13(1).Rmd
+analysis_files
+analysis_cache
